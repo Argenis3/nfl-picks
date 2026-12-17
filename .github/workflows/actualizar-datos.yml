@@ -1,0 +1,47 @@
+# Baja los datos nuevos de nflverse (resultados, stats, lesiones, rosters),
+# reconstruye los datasets y rehace el backtest. Sube los cambios al repo y
+# Streamlit Cloud reinicia la app con los datos frescos.
+#
+# Horarios (UTC): martes despues del Monday Night, jueves (reporte de lesiones
+# del miercoles/jueves) y sabado (reporte final del viernes). Tambien se puede
+# correr a mano: pestaña Actions > Actualizar datos > Run workflow.
+name: Actualizar datos
+
+on:
+  schedule:
+    - cron: "0 12 * * 2"
+    - cron: "0 15 * * 4"
+    - cron: "0 15 * * 6"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: actualizar-datos
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Actualizar
+        run: python -m nflapp.cli update
+      - name: Guardar cambios
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data results
+          if git diff --cached --quiet; then
+            echo "Sin cambios"
+          else
+            git commit -m "Datos actualizados $(date -u +%Y-%m-%d)"
+            git push
+          fi

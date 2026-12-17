@@ -1,0 +1,14 @@
+# Tema oscuro para que la app combine con las tarjetas (que ya eran oscuras).
+[theme]
+base = "dark"
+primaryColor = "#5b8def"
+backgroundColor = "#0b111b"
+secondaryBackgroundColor = "#151d2b"
+textColor = "#e6e9ef"
+
+[client]
+# Quita el boton "Deploy" y el menu de desarrollador de la barra de arriba.
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false

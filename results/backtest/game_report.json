@@ -1,0 +1,56 @@
+{
+  "config": {
+    "alpha": 4.0,
+    "half_life": 0.4,
+    "years": 3,
+    "w_epa": 0.5,
+    "use_weather": true,
+    "season_regress": 0.0
+  },
+  "partidos": 2435,
+  "mae_margen_modelo": 10.171510683790974,
+  "mae_margen_mercado": 9.793429158110882,
+  "mae_total_modelo": 10.658450086916087,
+  "mae_total_mercado": 10.43429158110883,
+  "lambda_spread": 0.0,
+  "lambda_total": 0.0,
+  "sigma_margen": 12.68986434339699,
+  "sigma_total": 13.205574848207815,
+  "totales_clima_walk_forward": [
+    {
+      "umbral": 0.5,
+      "apuestas": 455,
+      "ganadas": 272,
+      "hit_rate": 0.5978021978021978,
+      "roi_-110": 0.14126417582417586
+    },
+    {
+      "umbral": 1.0,
+      "apuestas": 305,
+      "ganadas": 181,
+      "hit_rate": 0.5934426229508196,
+      "roi_-110": 0.13294131147540983
+    },
+    {
+      "umbral": 1.5,
+      "apuestas": 203,
+      "ganadas": 123,
+      "hit_rate": 0.6059113300492611,
+      "roi_-110": 0.15674532019704432
+    },
+    {
+      "umbral": 2.0,
+      "apuestas": 130,
+      "ganadas": 82,
+      "hit_rate": 0.6307692307692307,
+      "roi_-110": 0.20420153846153846
+    },
+    {
+      "umbral": 3.0,
+      "apuestas": 31,
+      "ganadas": 20,
+      "hit_rate": 0.6451612903225806,
+      "roi_-110": 0.2316774193548388
+    }
+  ]
+}
