@@ -7,15 +7,15 @@
     "use_weather": true,
     "season_regress": 0.0
   },
-  "partidos": 2435,
-  "mae_margen_modelo": 10.171510683790974,
-  "mae_margen_mercado": 9.793429158110882,
-  "mae_total_modelo": 10.658450086916087,
-  "mae_total_mercado": 10.43429158110883,
+  "partidos": 2436,
+  "mae_margen_modelo": 10.167440048471985,
+  "mae_margen_mercado": 9.789614121510674,
+  "mae_total_modelo": 10.655862132787542,
+  "mae_total_mercado": 10.430623973727421,
   "lambda_spread": 0.0,
   "lambda_total": 0.0,
-  "sigma_margen": 12.68986434339699,
-  "sigma_total": 13.205574848207815,
+  "sigma_margen": 12.687261634714638,
+  "sigma_total": 13.202875016453579,
   "totales_clima_walk_forward": [
     {
       "umbral": 0.5,
