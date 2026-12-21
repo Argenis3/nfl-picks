@@ -29,3 +29,15 @@ def test_bad_weather_lowers_total_and_passing():
     # Solo partidos al aire libre: en un domo el clima no debe mover nada.
     py = m[(m.market == "passing_yards") & m.game_id.isin(t.game_id[outdoor])]
     assert (py.proj_storm < py.proj_calm).mean() > 0.9
+
+
+def test_one_announced_qb_per_team():
+    g, _, pg = P.load()
+    t = P.upcoming(g)
+    t = t[~t.played].head(6)
+    proj, _ = P.props_projections(pg, g, t, None, None)
+    qb = proj[proj.market == "passing_yards"]
+    assert not qb.duplicated("team").any()
+    for team, pid in P.expected_qbs(t).items():
+        if isinstance(pid, str):
+            assert qb[qb.team == team].player_id.tolist() == [pid]

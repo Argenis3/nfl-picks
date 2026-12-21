@@ -6,8 +6,9 @@ import pandas as pd
 import pytest
 
 from nflapp.odds import american_to_decimal, decimal_to_american, no_vig, ev, kelly
-from nflapp.data.weather import parse_weather_text, summarize_forecast, rain_level_from_rate
+from nflapp.data.weather import parse_temp_wind, parse_weather_text, summarize_forecast, rain_level_from_rate
 from nflapp.models.distributions import KeyNumberDist
+from nflapp.models.qb import add_qb_delta
 from nflapp.models.weather_effects import weather_matrix
 
 
@@ -86,3 +87,33 @@ def test_key_numbers_fair_line_is_5050():
     assert w == pytest.approx(l, abs=1e-3)
     # comprar el 3: -2.5 vale mas que -3.5 cuando la masa en 3 es grande
     assert d.p_cover(3, 2.5)[0] - d.p_cover(3, 3.5)[0] > 0.1
+
+
+def test_temp_and_wind_from_text():
+    assert parse_temp_wind("Cloudy Temp: -3° F, Humidity: 80%, Wind: NW 18 mph") == {"wind_txt": 18, "temp_txt": -3}
+    assert parse_temp_wind("Sunny Temp: 70° F, Wind: Calm")["wind_txt"] == 0
+    assert np.isnan(parse_temp_wind("Temp: ° F, Wind: mph")["wind_txt"])
+    assert np.isnan(parse_temp_wind(None)["temp_txt"])
+
+
+def test_implied_line_from_uneven_odds():
+    rng = np.random.default_rng(0)
+    mu = rng.normal(0, 6, 4000)
+    d = KeyNumberDist.fit(mu, np.round(mu + rng.normal(0, 13, 4000)).astype(int), 13, -60, 60)
+    assert d.implied_mu(3, 0.5) == pytest.approx(3, abs=0.01)
+    assert d.implied_mu(3, 0.54) > 3.3
+    # ajustes menores a medio punto tambien mueven la probabilidad, y en orden
+    p = [d.p_over(m, 3.5)[0] for m in (3.1, 3.3, 3.5, 3.7)]
+    assert p == sorted(p) and p[0] < p[1]
+
+
+def test_qb_delta_only_when_starter_changes():
+    days = pd.date_range("2025-09-07", periods=10, freq="7D")
+    g = pd.DataFrame({"game_id": [f"g{i}" for i in range(10)], "kickoff_utc": days, "home_team": "A", "away_team": "B",
+                      "home_qb_id": ["bueno"] * 9 + ["novato"], "away_qb_id": ["x"] * 9 + [None]})
+    q = pd.DataFrame({"player_id": ["bueno"] * 9 + ["x"] * 9, "kickoff_utc": list(days[:9]) * 2,
+                      "qb_epa": [10.0] * 9 + [0.0] * 9, "qb_plays": 40.0})
+    out = add_qb_delta(g, q)
+    assert out.home_qb_delta.iloc[8] == pytest.approx(0)
+    assert out.home_qb_delta.iloc[9] < -3      # sale el bueno, entra uno sin historial
+    assert out.away_qb_delta.iloc[9] == pytest.approx(0)  # sin anuncio: se supone el mismo

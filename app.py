@@ -15,6 +15,7 @@ from nflapp.config import PROCESSED, RESULTS, RAW
 from nflapp.data.stadiums import stadium_table
 from nflapp.data.weather import forecast_for_games
 from nflapp import predict as P
+from nflapp.models.game_model import QB_WEIGHT
 from nflapp import ui_text as T
 from nflapp import props_ui as PU
 from nflapp.odds import OddsClient, flatten_game_lines, flatten_props, name_key, decimal_to_american
@@ -148,7 +149,9 @@ opts = [f"{s} · semana {w}" for s, w in weeks.itertuples(index=False)]
 if not opts:
     st.error("No hay partidos pendientes en los datos. Usa 'Actualizar datos'.")
     st.stop()
-choice = top.selectbox("Jornada", opts, label_visibility="collapsed" if MOBILE else "visible")
+# Si a la semana en curso solo le queda un partido (el lunes por la noche), abrir en la siguiente.
+only_one_left = len(opts) > 1 and (upc.week == weeks.week.iloc[0]).sum() <= 1
+choice = top.selectbox("Jornada", opts, index=int(only_one_left), label_visibility="collapsed" if MOBILE else "visible")
 season, week = [int(x) for x in choice.replace(" · semana ", " ").split()]
 target = P.upcoming(g, season, week)
 target = target[~target.played]
@@ -210,6 +213,11 @@ def game_alerts(r, inj_df):
     qb = proj[(proj.game_id == r["game_id"]) & (proj.market == "passing_yards") & (proj.nota_bajas != "")]
     for x in qb.itertuples():
         out.append(f"QB {x.team}: juega {x.player_display_name} ({x.nota_bajas})")
+    for s in ("home", "away"):
+        dq = r.get(f"{s}_qb_delta", 0) or 0
+        if abs(dq) >= 1.5:
+            out.append(f"{r[f'{s}_team']}: cambio de QB reciente, el modelo le {'suma' if dq > 0 else 'quita'} "
+                       f"{abs(dq) * QB_WEIGHT:.1f} pts")
     if r.get("indoor", 0) != 1 and str(r.get("source", "")) == "open-meteo":
         if r.get("wind_mph", 0) >= 15:
             out.append(f"viento fuerte ({r['wind_mph']:.0f} mph)")

@@ -74,9 +74,16 @@ Quién juega sale de `availability.py`, que combina el roster semanal de nflvers
 cortados, practice squad), el reporte de lesiones (Out 0%, Doubtful 25%, Questionable 75%;
 si el de la semana aún no sale se usa el de la anterior) y la actividad reciente (no
 apareció en los 2 últimos partidos de su equipo). Los que juegan menos de 35% se ocultan.
-El volumen de las bajas nuevas se reparte entre los compañeros (80% del volumen, tope +60%).
-Si el QB titular no juega, el suplente hereda su volumen de pase ×0.88 y los receptores
-bajan 7%.
+
+**QB titular.** Se usa el titular anunciado (nflverse lo publica en `games.csv`), salvo que
+el reporte de esta semana lo descarte o esté en reserva. Si casi no tiene historial, hereda
+el volumen de pase reciente de su equipo con el descuento medido en 771 casos de 2012–2026:
+yardas ×0.87, completos ×0.89, TD ×0.78.
+
+**Bajas.** El volumen de los ausentes ya no se reparte con un porcentaje inventado: entra
+como variable del modelo y su efecto se estima. Con 30% de los targets fuera, los demás
+suben alrededor de 7%; con 30% de los acarreos fuera, los otros corredores suben ~13%. La
+versión anterior repartía 80% e inflaba a los que se quedaban.
 
 La tabla de props muestra proyección, mediana, promedio de 12, últimos 3, inclinación
 Over/Under (contra la línea real si hay clave de Odds API; si no, contra el promedio de 12)
@@ -98,6 +105,7 @@ nflapp/
     game_model.py       ratings ataque/defensa (ridge + EPA + clima)
     distributions.py    margen/total discretos con números clave
     market_model.py     línea justa = mercado + ajustes (lo que el mercado no descuenta)
+    qb.py               valor del QB titular contra el que venía jugando
     props_model.py      props: media log-lineal + distribución
   predict.py        pipeline de la jornada
   odds.py           cuotas, vig, EV, Kelly, cliente The Odds API
@@ -117,11 +125,14 @@ app.py              interfaz Streamlit
 | Open-Meteo | pronóstico horario por estadio, gratis y sin clave |
 | The Odds API (opcional) | precios en vivo de varias casas, líneas y props |
 
-**Lluvia histórica.** Hasta 2020 hay precipitación horaria numérica en la ventana
-del partido. Desde 2021 solo existe el texto de nflverse ("Light Rain…"), que
-subregistra la lluvia ligera (~4% de partidos mojados contra ~13% antes). Por eso
-los coeficientes de lluvia se apoyan sobre todo en 2012–2020; en 2021+ algunos
-partidos con llovizna cuentan como secos, lo que si acaso diluye el efecto.
+**Viento y temperatura.** `games.csv` trae esas columnas vacías en muchos partidos recientes
+(72% de los de 2026 al aire libre, 46% de 2022). Se completan con el texto del play-by-play
+("Temp: 41° F, Wind: NW 18 mph"); antes se rellenaban con 60 °F y 6 mph.
+
+**Lluvia histórica.** Hasta 2020 hay precipitación horaria numérica en la ventana del
+partido. Desde 2021 solo existe el texto de nflverse, que subregistra la lluvia ligera.
+Se probó taparlo con la precipitación horaria de ERA5 (2012–2026) y los totales no
+mejoraron (error medio 10.376 contra 10.374), así que no se usa.
 
 **Variables canónicas de clima** (iguales para histórico y pronóstico):
 `indoor`, `temp_f`, `wind_mph`, `precip_in` (pulgadas/h), `rain_level` (0–3 con
@@ -147,11 +158,17 @@ horarias no se tratan como independientes (son el mismo frente).
    frecuencia real de cada margen (el 3 pesa ×2.7, el 7 ×1.7). El centro se ajusta
    para que la línea justa sea 50/50. Comprar medio punto alrededor del 3 vale ~4
    puntos de probabilidad.
-4. **Anclaje al mercado** (`market_model.py`). Ver resultados abajo.
+4. **QB titular** (`qb.py`). El rating trae adentro al QB que jugó los partidos recientes. Si
+   hoy juega otro, se suma la diferencia de valor (EPA por jugada, encogido hacia un QB de
+   reemplazo). Baja el error del margen de 10.16 a 10.08 en 2018–2026.
+5. **Cuotas disparejas.** Un −3 a −130/+110 no es una línea de −3. La línea justa del mercado
+   se saca de las cuotas sin vig; antes esos +3 a +110 salían como picks
+   falsos (117 en 2018–2026, ROI −9%).
+6. **Anclaje al mercado** (`market_model.py`). Ver resultados abajo.
 
 ## Resultados del backtest (walk-forward, sin fuga)
 
-**Spread.** El modelo de ratings no le gana a la línea de cierre (MAE 10.2 contra
+**Spread.** El modelo de ratings no le gana a la línea de cierre (MAE 10.1 contra
 9.8 del mercado). El peso óptimo del modelo sobre el mercado es λ ≈ 0–0.1. Lo digo
 directo: con datos públicos no hay ventaja sistemática en spreads. Ahí el valor
 está en comparar precios entre casas (pestaña Jornada con clave de Odds API) y en
@@ -163,9 +180,9 @@ solo con temporadas anteriores (2018–2026):
 
 | umbral (pts vs línea) | apuestas | acierto | ROI a −110 |
 |---|---|---|---|
-| ≥ 0.5 | 454 | 59.9% | +14.4% |
-| ≥ 1.0 | 304 | 59.5% | +13.7% |
-| ≥ 2.0 | 129 | 63.6% | +21.4% |
+| ≥ 0.5 | 445 | 58.9% | +12.4% |
+| ≥ 1.0 | 300 | 60.0% | +14.5% |
+| ≥ 2.0 | 125 | 61.6% | +17.6% |
 
 **Advertencia importante:** esto usa el clima **observado**. Al apostar solo tienes
 el pronóstico, y la lluvia se pronostica peor que el viento. La ventaja real va a
@@ -176,29 +193,37 @@ estimada por máxima verosimilitud (los favoritos de 14+ ganan ~91%).
 
 ## Props
 
-`E[Y] = base × (pts implícitos / habituales)^e × (rival/liga)^d × exp(w·clima)`
+`E[Y] = base × exp(nivel + entorno + rival + bajas + clima)`
 
-- `base`: EWMA de los últimos partidos (vida media de 4 partidos) encogida hacia la
-  media de su posición (empirical Bayes).
-- `e`, `d`, `w`: GLM Poisson con `log(base)` como offset, estimado por mercado.
-- Distribución: binomial negativa para conteos (recepciones, completos, TD) y
-  distribución empírica de Y/μ por tramos para yardas (masa en 0, colas largas).
+- `base`: EWMA de los últimos partidos (vida media de 4) encogida hacia la media de su
+  posición (empirical Bayes).
+- `nivel`: corrige la base con memoria larga (vida media de 16 partidos) y con el volumen
+  (targets, acarreos, intentos, yardas aéreas), que es más estable que las yardas.
+- `entorno`: puntos implícitos del equipo y spread. `rival`: lo que permite a la posición.
+- `bajas`: volumen de los compañeros ausentes y cambio de QB.
+- `clima`: un vector por mercado, encogido hacia 0. Antes salía +19% de yardas de carrera con
+  nieve por un puñado de partidos; ahora queda cerca de +5%.
+- Se estima con regresión Poisson y penalización ridge.
+- Distribución: binomial negativa para recepciones, TD y goles de campo; empírica de Y/μ por
+  tramos para yardas, completos y puntos de pateador. La probabilidad de anotar un TD se
+  recalibra con una logística.
 
-Efectos de clima estimados (por partido mojado): yardas de pase −8%, yardas de
-recepción −18%, recepciones −12%, TD de pase −17%; viento −1.5% por mph sobre 10 en
-yardas de pase. Carrera: prácticamente neutro con lluvia, +19% con nieve.
+**Backtest contra la versión anterior** (mismas 90 mil líneas proxy: mediana de los últimos 8
+a x.5). La versión se eligió con 2019–2022 y se comprobó en 2023–2026: mejora el Brier en los
+10 mercados en los dos periodos. La mejora es pequeña pero consistente (−0.0018 en promedio,
+IC 95% de −0.0022 a −0.0015). Las más grandes en 2023–2026: goles de campo 0.2247 → 0.2203,
+completos 0.2373 → 0.2340, TD 0.1932 → 0.1905.
 
-**Contra tu método V3** (frecuencia de los últimos 12), con línea proxy = mediana de
-los últimos 8 a x.5, 2022–2026: el modelo nuevo tiene menor Brier en los 8 mercados
-(p.ej. yardas de pase 0.235 vs 0.246). En partidos mojados o con viento ≥15 mph, el
-clima solo baja el Brier de yardas de pase de 0.243 a 0.226. Calibración buena entre
-10% y 90%; por debajo de 10% el modelo es demasiado pesimista (dice 8%, pasa 17%), así
-que desconfía de unders "seguros" en jugadores de poco volumen.
+En partidos mojados o con viento ≥15 mph, el clima baja el Brier de yardas de pase de 0.243 a
+0.227. Calibración buena entre 10% y 90%; por debajo de 10% sigue algo pesimista (dice 8%,
+pasa 12%; antes 17%).
 
 ## Limitaciones que conviene tener presentes
 
-- Lesiones: Out se excluye, pero no se reasigna el volumen a los suplentes ni se
-  ajusta el rating cuando falta el QB. Es la mejora con más valor pendiente.
+- Lesiones: el rating de equipo solo se ajusta por el QB, no por línea ofensiva, receptores
+  o defensa.
+- En el backtest de props, "ausente" es quien no aparece en las estadísticas de ese partido.
+  Antes del kickoff solo tienes el reporte de lesiones, que es menos seguro.
 - Las líneas de nflverse son de consenso; para EV real usa precios en vivo.
 - Los retráctiles sin dato de techo se asumen cerrados con lluvia probable o < 50°F.
 - Probabilidades de props sin calibrar contra líneas reales (no hay histórico gratis).

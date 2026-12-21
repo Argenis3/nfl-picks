@@ -5,52 +5,53 @@
     "years": 3,
     "w_epa": 0.5,
     "use_weather": true,
+    "use_qb": true,
     "season_regress": 0.0
   },
-  "partidos": 2436,
-  "mae_margen_modelo": 10.167440048471985,
-  "mae_margen_mercado": 9.789614121510674,
-  "mae_total_modelo": 10.655862132787542,
-  "mae_total_mercado": 10.430623973727421,
-  "lambda_spread": 0.0,
-  "lambda_total": 0.0,
-  "sigma_margen": 12.687261634714638,
-  "sigma_total": 13.202875016453579,
+  "partidos": 2450,
+  "mae_margen_modelo": 10.08097736501131,
+  "mae_margen_mercado": 9.782857142857143,
+  "mae_total_modelo": 10.555578138297548,
+  "mae_total_mercado": 10.415918367346938,
+  "lambda_spread": 0.012204530467032133,
+  "lambda_total": 0.08582370237467149,
+  "sigma_margen": 12.679514432680763,
+  "sigma_total": 13.184265555471855,
   "totales_clima_walk_forward": [
     {
       "umbral": 0.5,
-      "apuestas": 455,
-      "ganadas": 272,
-      "hit_rate": 0.5978021978021978,
-      "roi_-110": 0.14126417582417586
+      "apuestas": 445,
+      "ganadas": 262,
+      "hit_rate": 0.5887640449438202,
+      "roi_-110": 0.1240094382022472
     },
     {
       "umbral": 1.0,
-      "apuestas": 305,
-      "ganadas": 181,
-      "hit_rate": 0.5934426229508196,
-      "roi_-110": 0.13294131147540983
+      "apuestas": 300,
+      "ganadas": 180,
+      "hit_rate": 0.6,
+      "roi_-110": 0.14546
     },
     {
       "umbral": 1.5,
-      "apuestas": 203,
-      "ganadas": 123,
-      "hit_rate": 0.6059113300492611,
-      "roi_-110": 0.15674532019704432
+      "apuestas": 181,
+      "ganadas": 112,
+      "hit_rate": 0.6187845303867403,
+      "roi_-110": 0.18132154696132594
     },
     {
       "umbral": 2.0,
-      "apuestas": 130,
-      "ganadas": 82,
-      "hit_rate": 0.6307692307692307,
-      "roi_-110": 0.20420153846153846
+      "apuestas": 125,
+      "ganadas": 77,
+      "hit_rate": 0.616,
+      "roi_-110": 0.17600559999999996
     },
     {
       "umbral": 3.0,
-      "apuestas": 31,
-      "ganadas": 20,
-      "hit_rate": 0.6451612903225806,
-      "roi_-110": 0.2316774193548388
+      "apuestas": 40,
+      "ganadas": 27,
+      "hit_rate": 0.675,
+      "roi_-110": 0.2886425
     }
   ]
 }
