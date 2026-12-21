@@ -72,6 +72,30 @@ def parse_weather_text(text) -> dict:
     return {"rain_level_txt": 0, "snow_txt": 0}
 
 
+_WIND = re.compile(r"Wind:[^0-9]*?(\d{1,2})", re.I)
+_CALM = re.compile(r"Wind:\s*calm", re.I)
+_TEMP = re.compile(r"Temp:\s*(-?\d+)", re.I)
+
+
+def parse_temp_wind(text) -> dict:
+    """Temperatura y viento desde el mismo texto ("Temp: 41 F, ... Wind: NW 18 mph").
+
+    games.csv deja vacias las columnas temp/wind en muchos partidos recientes (72% de
+    los de 2026 al aire libre, 46% de 2022). Sin esto se rellenaban con 60 F y 6 mph:
+    un partido con viento de 20 mph se entrenaba como si fuera un dia tranquilo.
+    """
+    out = {"wind_txt": np.nan, "temp_txt": np.nan}
+    if not isinstance(text, str):
+        return out
+    if m := _WIND.search(text):
+        out["wind_txt"] = float(m.group(1))
+    elif _CALM.search(text):
+        out["wind_txt"] = 0.0
+    if m := _TEMP.search(text):
+        out["temp_txt"] = float(m.group(1))
+    return out
+
+
 # ----------------------------------------------------------------------- historico
 def meteostat_game_weather(games_hist: pd.DataFrame, hourly: pd.DataFrame) -> pd.DataFrame:
     """Agrega el clima horario de Meteostat a la ventana de cada partido.
@@ -113,7 +137,7 @@ def build_game_weather(games: pd.DataFrame, pbp_weather: pd.DataFrame,
     """
     g = games[["game_id", "old_game_id", "roof", "temp", "wind"]].copy()
     g = g.merge(pbp_weather, on="game_id", how="left")
-    txt = pd.DataFrame([parse_weather_text(t) for t in g.weather])
+    txt = pd.DataFrame([{**parse_weather_text(t), **parse_temp_wind(t)} for t in g.weather])
     g = pd.concat([g.reset_index(drop=True), txt], axis=1)
     if meteostat is not None and len(meteostat):
         g["old_game_id"] = pd.to_numeric(g.old_game_id, errors="coerce")
@@ -132,8 +156,8 @@ def build_game_weather(games: pd.DataFrame, pbp_weather: pd.DataFrame,
     # meteorologica puede estar a varios km y el texto lo escribio alguien en el estadio.
     rain = np.maximum(rain, g.rain_level_txt.fillna(0))
     snow = np.maximum(snow, g.snow_txt.fillna(0))
-    g["temp_f"] = g.temp.fillna(g.temp_obs).fillna(60.0)
-    g["wind_mph"] = g.wind.fillna(g.wind_obs).fillna(6.0)
+    g["temp_f"] = g.temp.fillna(g.temp_txt).fillna(g.temp_obs).fillna(60.0)
+    g["wind_mph"] = g.wind.fillna(g.wind_txt).fillna(g.wind_obs).fillna(6.0)
     g["precip_in"] = g.precip_in.fillna(rain.map({0: 0.0, 1: 0.04, 2: 0.15, 3: 0.40}))
     g["rain_level"] = rain.astype(float)
     g["snow"] = snow.astype(float)

@@ -21,7 +21,10 @@ Es la evolucion del ridge de margen de tu modelo V1-V4. Cambios y por que:
    objetivo ANTES de estimar ratings. Asi Green Bay no queda con peor ataque
    por jugar en diciembre con nieve, y al predecir sumamos el clima del partido.
 
-4. Distribucion discreta con numeros clave (ver distributions.py) en lugar de
+4. QB titular (qb.py): si hoy no juega el QB que produjo el rating, se suma la
+   diferencia de valor entre los dos.
+
+5. Distribucion discreta con numeros clave (ver distributions.py) en lugar de
    una normal continua: el 3 y el 7 concentran ~25% de los margenes y eso
    cambia mucho el valor de -2.5 vs -3.5.
 """
@@ -32,6 +35,7 @@ import pandas as pd
 
 from .weather_effects import fit_weather_effects, WeatherEffects
 
+QB_WEIGHT = 0.9  # puntos del equipo por punto de qb_delta (ver qb.py; estimado en 2016-2020)
 EPA_A, EPA_B = 22.4, 0.734  # se recalculan en fit(); valores por defecto informativos
 
 
@@ -42,6 +46,7 @@ class GameConfig:
     years: int = 3             # ventana de entrenamiento de ratings
     w_epa: float = 0.5         # peso del componente EPA en el objetivo
     use_weather: bool = True
+    use_qb: bool = True        # corrige el rating cuando cambia el QB titular (qb.py)
     season_regress: float = 0.0  # reservado: regresion extra entre temporadas
 
 
@@ -102,6 +107,10 @@ class GameModel:
         wx = self.wx.points_per_team(g) if (self.wx is not None) else np.zeros(len(g))
         g["pts_home"] = self.mu + home_adv + o(g.home_team) + dd(g.away_team) + wx
         g["pts_away"] = self.mu + o(g.away_team) + dd(g.home_team) + wx
+        # cambio de QB: el rating del equipo trae adentro al QB que venia jugando
+        if self.config.use_qb and "home_qb_delta" in g:
+            g["pts_home"] += QB_WEIGHT * g.home_qb_delta.fillna(0)
+            g["pts_away"] += QB_WEIGHT * g.away_qb_delta.fillna(0)
         g["model_margin"] = g.pts_home - g.pts_away
         g["model_total"] = g.pts_home + g.pts_away
         g["weather_pts_total"] = 2 * wx

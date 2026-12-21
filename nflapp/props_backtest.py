@@ -42,7 +42,6 @@ def run(seasons=(2022, 2023, 2024, 2025, 2026)):
     for s in seasons:
         start = f[f.season == s].kickoff_utc.min()
         models = fit_all(f, start)
-        nowx = {}
         test = f[(f.season == s)].copy()
         for mk, m in models.items():
             col = MARKETS[mk][0]
@@ -52,13 +51,8 @@ def run(seasons=(2022, 2023, 2024, 2025, 2026)):
             if t.empty:
                 continue
             mu = m.mean(t)
-            # mismo modelo con clima apagado, para aislar lo que aporta el clima
-            saved = dict(m.coef)
-            for k in list(m.coef):
-                if k.startswith("clima_"):
-                    m.coef[k] = 0.0
-            mu0 = m.mean(t)
-            m.coef = saved
+            # la misma proyeccion sin el factor de clima, para aislar lo que aporta
+            mu0 = mu / m.factor(t, "clima_")
             t["p_model"] = [m.p_over(a, l)[0] for a, l in zip(mu, t.line)]
             t["p_nowx"] = [m.p_over(a, l)[0] for a, l in zip(mu0, t.line)]
             t["y"] = (t[col] > t.line).astype(int)

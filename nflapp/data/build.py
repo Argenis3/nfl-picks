@@ -17,6 +17,7 @@ import pandas as pd
 from ..config import RAW, PROCESSED, FIRST_SEASON, CURRENT_SEASON
 from .schedule import read_games, TEAM_FIX
 from .weather import build_game_weather, meteostat_game_weather
+from ..models.qb import add_qb_delta
 
 PBP_COLS = ["game_id", "posteam", "defteam", "play_type", "epa", "success", "pass", "rush",
             "yards_gained", "qb_dropback", "down", "wp", "half_seconds_remaining", "weather",
@@ -72,6 +73,24 @@ def load_meteostat():
     return meteostat_game_weather(pd.read_csv(d / "games.csv"), pd.read_csv(d / "games_weather.csv"))
 
 
+def load_player_stats() -> pd.DataFrame:
+    ps = []
+    for f in sorted((RAW / "ps").glob("ps_*.parquet")):
+        d = pd.read_parquet(f)
+        ps.append(d[d.season_type.isin(["REG", "POST"])] if "season_type" in d else d)
+    ps = pd.concat(ps, ignore_index=True)
+    return ps[ps.game_id.notna()]
+
+
+def qb_game_stats(ps: pd.DataFrame, games: pd.DataFrame) -> pd.DataFrame:
+    """EPA y jugadas (pases, capturas y carreras) de cada QB por partido."""
+    q = ps[ps.position == "QB"]
+    q = pd.DataFrame({"player_id": q.player_id, "game_id": q.game_id,
+                      "qb_epa": q.passing_epa.fillna(0) + q.rushing_epa.fillna(0),
+                      "qb_plays": q.attempts.fillna(0) + q.sacks_suffered.fillna(0) + q.carries.fillna(0)})
+    return q.merge(games[["game_id", "kickoff_utc"]], on="game_id")
+
+
 def build(log=print):
     PROCESSED.mkdir(parents=True, exist_ok=True)
     games = read_games(RAW / "games.csv")
@@ -84,6 +103,8 @@ def build(log=print):
     g["neutral_site"] = (g.location == "Neutral").astype(int)
     g["home_margin"] = g.home_score - g.away_score
     g["game_total"] = g.home_score + g.away_score
+    ps = load_player_stats()
+    g = add_qb_delta(g, qb_game_stats(ps, g))
     g.to_parquet(PROCESSED / "games.parquet", index=False)
     log(f"games: {len(g)} partidos ({g.played.sum()} jugados); fuentes de clima: "
         f"{g.weather_source.value_counts().to_dict()}")
@@ -107,24 +128,20 @@ def build(log=print):
     log(f"team_games: {len(tg)} filas")
 
     # ---- jugador-partido
-    ps = []
-    for f in sorted((RAW / "ps").glob("ps_*.parquet")):
-        d = pd.read_parquet(f)
-        ps.append(d[d.season_type.isin(["REG", "POST"])] if "season_type" in d else d)
-    ps = pd.concat(ps, ignore_index=True)
     keep = ["player_id", "player_display_name", "position", "season", "week", "game_id", "team",
             "opponent_team", "completions", "attempts", "passing_yards", "passing_tds",
             "passing_interceptions", "carries", "rushing_yards", "rushing_tds", "receptions",
-            "targets", "receiving_yards", "receiving_tds", "target_share", "air_yards_share",
+            "targets", "receiving_yards", "receiving_air_yards", "receiving_tds", "target_share", "air_yards_share",
             "fg_made", "fg_att", "pat_made", "pat_att"]
     ps = ps[[c for c in keep if c in ps.columns]].copy()
     for c in ["team", "opponent_team"]:
         ps[c] = ps[c].replace(TEAM_FIX)
-    ps = ps[ps.game_id.notna()]
     ps = ps.merge(g[["game_id", "gameday", "kickoff_utc", "home_team", "indoor", "temp_f", "wind_mph",
-                     "precip_in", "rain_level", "snow", "wet", "spread_line", "total_line"]],
+                     "precip_in", "rain_level", "snow", "wet", "spread_line", "total_line", "home_qb_delta", "away_qb_delta"]],
                   on="game_id", how="inner")
     ps["is_home"] = (ps.team == ps.home_team).astype(int)
+    ps["qb_delta"] = np.where(ps.is_home == 1, ps.home_qb_delta, ps.away_qb_delta)
+    ps = ps.drop(columns=["home_qb_delta", "away_qb_delta"])
     ps["rush_rec_yards"] = ps.rushing_yards.fillna(0) + ps.receiving_yards.fillna(0)
     ps["pass_rush_yards"] = ps.passing_yards.fillna(0) + ps.rushing_yards.fillna(0)
     ps["anytime_td"] = ((ps.rushing_tds.fillna(0) + ps.receiving_tds.fillna(0)) > 0).astype(int)

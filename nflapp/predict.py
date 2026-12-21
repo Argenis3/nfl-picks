@@ -76,6 +76,14 @@ def fit_distributions(bt: pd.DataFrame):
     return margin, total
 
 
+def market_shift(dist: KeyNumberDist, line: float, odds_a: float, odds_b: float) -> float:
+    """Diferencia entre la linea justa que implican las cuotas (sin vig) y la publicada."""
+    if not np.isfinite([line, odds_a, odds_b]).all():
+        return 0.0
+    p = no_vig(american_to_decimal(odds_a), american_to_decimal(odds_b))[0]
+    return dist.implied_mu(line, p) - line
+
+
 def game_picks(g, tg, target, weather: pd.DataFrame | None, bt: pd.DataFrame, now=None):
     now = pd.Timestamp(now or target.kickoff_utc.min()).normalize()
     gm = GameModel(BEST_CONFIG).fit(tg, now)
@@ -96,6 +104,11 @@ def game_picks(g, tg, target, weather: pd.DataFrame | None, bt: pd.DataFrame, no
     pred["fair_total"] = np.where(has_t, adj_t.adjust(pred.model_total, pred.total_line.fillna(0), wx), pred.model_total)
     pred["fair_margin"] = np.where(has_s, adj_s.adjust(pred.model_margin, pred.spread_line.fillna(0), wx), pred.model_margin)
     pred["weather_adj_total"] = wx @ adj_t.w
+    # Cuotas disparejas: la linea justa del mercado no es la publicada (ver implied_mu).
+    # Sin esto, cada +3 a +110 aparecia como "ventaja" de 4% aunque no hubiera ninguna.
+    pred["spread_shift"] = [market_shift(dm, *x) for x in zip(pred.spread_line, pred.home_spread_odds, pred.away_spread_odds)]
+    pred["fair_margin"] += pred.spread_shift
+    pred["fair_total"] += [market_shift(dt, *x) for x in zip(pred.total_line, pred.over_odds, pred.under_odds)]
     rows = []
     for r in pred.itertuples():
         d = {"game_id": r.game_id}
@@ -122,7 +135,7 @@ def game_picks(g, tg, target, weather: pd.DataFrame | None, bt: pd.DataFrame, no
             # hacemos esto, cualquier pequena diferencia entre el mercado de spread y el
             # de ML (o el error de convertir spread->prob.) aparece como "ventaja" falsa.
             if np.isfinite(r.spread_line):
-                ph = float(ndtr(ndtri(np.clip(pm, 1e-4, 1 - 1e-4)) + (r.fair_margin - r.spread_line) / sigma_ml))
+                ph = float(ndtr(ndtri(np.clip(pm, 1e-4, 1 - 1e-4)) + (r.fair_margin - r.spread_line - r.spread_shift) / sigma_ml))
             d["ev_home_ml"], d["ev_away_ml"] = ev(ph, dh), ev(1 - ph, da)
         d["p_home_win"] = ph
         rows.append(d)
@@ -133,8 +146,79 @@ def game_picks(g, tg, target, weather: pd.DataFrame | None, bt: pd.DataFrame, no
 
 
 # ---------------------------------------------------------------------- props
-REC_MKTS = {"receiving_yards", "receptions"}
-REDIST = 0.8   # fraccion del volumen de las bajas que absorben los jugadores que si juegan
+# Un QB sin historial como titular hereda el volumen de pase reciente de su equipo con
+# este descuento: lo que rindieron 771 titulares asi en 2012-2026 frente a su equipo.
+BACKUP_FACTOR = {"attempts": 0.91, "completions": 0.89, "passing_yards": 0.87, "passing_tds": 0.78}
+MIN_QB_ATT = 20
+
+
+def expected_qbs(target: pd.DataFrame) -> dict:
+    """{equipo: player_id} con el titular anunciado (nflverse lo publica en games.csv)."""
+    return {**dict(zip(target.home_team, target.home_qb_id)), **dict(zip(target.away_team, target.away_qb_id))}
+
+
+def pick_starters(last: pd.DataFrame, hist: pd.DataFrame, target: pd.DataFrame, g: pd.DataFrame,
+                  injuries: pd.DataFrame | None, rosters: pd.DataFrame | None) -> pd.DataFrame:
+    """Deja un solo QB por equipo: el titular anunciado, salvo que este descartado.
+
+    Antes se tomaba al que mas pases lanzo el partido anterior, y eso fallaba justo
+    cuando importa: titular que regresa de lesion o suplente anunciado el lunes.
+    El anuncio pesa mas que un "Out" de la semana PASADA, pero no mas que el
+    reporte de lesiones de esta semana ni que estar en la lista de reserva.
+    """
+    from .availability import HIDE_BELOW, P_STATUS, ROSTER_OUT
+
+    season, week = int(target.season.iloc[0]), int(target.week.iloc[0])
+    status, roster = {}, pd.DataFrame()
+    if injuries is not None and len(injuries):
+        cur = injuries[(injuries.season == season) & (injuries.week == week)]
+        status = dict(zip(cur.gsis_id, cur.report_status))
+    if rosters is not None and len(rosters):
+        ro = rosters[(rosters.season == season) & (rosters.week <= week)].sort_values("week")
+        roster = ro.groupby("gsis_id").tail(1).set_index("gsis_id")
+    names = {**dict(zip(g.home_qb_id, g.home_qb_name)), **dict(zip(g.away_qb_id, g.away_qb_name))}
+    last_gid = hist.sort_values("kickoff_utc").groupby("team").game_id.last()
+    att = hist.set_index(["player_id", "game_id"]).attempts.to_dict()
+
+    qbs = last[last.position == "QB"]
+    keep = []
+    for team, pid in expected_qbs(target).items():
+        grp = qbs[qbs.team == team]
+        out = isinstance(pid, str) and (P_STATUS.get(status.get(pid), 1.0) < HIDE_BELOW or
+                                        (pid in roster.index and roster.at[pid, "status"] in ROSTER_OUT))
+        if isinstance(pid, str) and not out:
+            row = qbs[qbs.player_id == pid].head(1)
+            if row.empty:  # no ha jugado en los ultimos 60 dias
+                row = pd.DataFrame([{"player_id": pid, "player_display_name": names.get(pid, pid), "position": "QB",
+                                     "motivo": ""}])
+            doubt = P_STATUS.get(status.get(pid), 1.0)
+            prev_out = pid not in status and len(grp) and (grp[grp.player_id == pid].p_play < HIDE_BELOW).any()
+            row = row.assign(team=team, p_play=0.75 if prev_out else doubt)
+            row["motivo"] = "anunciado como titular; viene de lesión" if prev_out else ("en duda" if doubt < 1 else "")
+        else:
+            row = grp[(grp.p_play >= HIDE_BELOW) & (grp.player_id != pid)]
+            row = row.assign(_a=[att.get((p, last_gid.get(team)), 0) or 0 for p in row.player_id])
+            row = row.sort_values("_a", ascending=False).head(1).drop(columns="_a")
+        keep.append(row)
+    return pd.concat([last[last.position != "QB"], *keep], ignore_index=True)
+
+
+def inherit_team_volume(cur: pd.DataFrame, hist: pd.DataFrame) -> pd.DataFrame:
+    """Titular con poco historial: usa el volumen de pase reciente del equipo x BACKUP_FACTOR."""
+    cols = list(BACKUP_FACTOR)
+    tq = hist[hist.position == "QB"].groupby(["team", "kickoff_utc"])[cols].sum().reset_index()
+    team = tq.sort_values("kickoff_utc").groupby("team")[cols].apply(lambda d: d.ewm(halflife=8).mean().iloc[-1])
+    for i in cur.index[(cur.pos == "QB") & ((cur.n_prev < 3) | (cur.ewm_attempts.fillna(0) < MIN_QB_ATT))]:
+        if cur.at[i, "team"] not in team.index:
+            continue
+        for c, f in BACKUP_FACTOR.items():
+            cur.at[i, f"ewm_{c}"] = cur.at[i, f"lng_{c}"] = f * team.at[cur.at[i, "team"], c]
+        cur.at[i, "ewm_attempts"] = max(cur.at[i, "ewm_attempts"], MIN_QB_ATT)  # es titular: entra al filtro
+        cur.at[i, "n_eff"] = 8.0
+        cur.at[i, "n_prev"] = max(cur.at[i, "n_prev"], 8)
+        cur.at[i, "days_since"] = 0
+        cur.at[i, "nota_bajas"] = "titular con poco historial"
+    return cur
 
 
 def props_projections(pg, g, target, weather: pd.DataFrame | None, injuries: pd.DataFrame | None = None,
@@ -145,9 +229,9 @@ def props_projections(pg, g, target, weather: pd.DataFrame | None, injuries: pd.
       1. Candidatos: jugadores con actividad en los ultimos 60 dias.
       2. Disponibilidad (availability.py): roster, lesiones, actividad -> p_play.
       3. Features y modelo por mercado (props_model.py).
-      4. "Bajas": el volumen (targets / acarreos) de los que no juegan se reparte
-         entre los que si, en proporcion a su volumen. Si falta el QB titular, el
-         suplente hereda el volumen de pase con un descuento y los receptores bajan.
+      4. QB: el titular anunciado; si tiene poco historial hereda el volumen del equipo.
+         Las bajas y el cambio de QB son variables del modelo (miss_*, qb_delta), con
+         coeficientes estimados en la historia.
       5. Descomposicion para la tabla: proyeccion = prom. 12 x tendencia x
          partido (rival + puntos esperados) x clima x bajas.
     """
@@ -163,6 +247,7 @@ def props_projections(pg, g, target, weather: pd.DataFrame | None, injuries: pd.
     last = last[(now - last.kickoff_utc).dt.days <= 60]
     av = availability(last, hist, season, week, injuries, rosters)
     last = last.drop(columns=["team"]).merge(av, on="player_id")
+    last = pick_starters(last, hist, t, g, injuries, rosters)
     fut = []
     for r in t.itertuples():
         for team, opp, home in [(r.home_team, r.away_team, 1), (r.away_team, r.home_team, 0)]:
@@ -174,6 +259,7 @@ def props_projections(pg, g, target, weather: pd.DataFrame | None, injuries: pd.
             f["is_home"] = home
             f["game_id"], f["season"], f["week"], f["kickoff_utc"] = r.game_id, r.season, r.week, r.kickoff_utc
             f["home_team"], f["spread_line"], f["total_line"] = r.home_team, r.spread_line, r.total_line
+            f["qb_delta"] = r.home_qb_delta if home else r.away_qb_delta
             for c in WX_COLS:
                 f[c] = getattr(r, c)
             fut.append(f)
@@ -185,50 +271,10 @@ def props_projections(pg, g, target, weather: pd.DataFrame | None, injuries: pd.
     cur["prev_team"] = cur.team
     cur["p_play"] = cur.p_play.fillna(1.0)
 
-    # ---- 4. bajas
-    # Solo cuenta como "baja nueva" quien SI jugo el ultimo partido de su equipo: si ya
-    # faltaba, su ausencia ya esta en el promedio reciente de sus companeros.
-    last_gid = hist.sort_values("kickoff_utc").groupby("team").game_id.last()
-    in_last = set(zip(hist.player_id, hist.game_id))
-    cur["en_ultimo"] = [(p, last_gid.get(tm)) in in_last for p, tm in zip(cur.player_id, cur.team)]
-    # Un solo QB por equipo: el que mas pases intento en el ultimo partido (si juega).
-    last_att = hist.set_index(["player_id", "game_id"]).attempts.to_dict()
-    cur["att_last"] = [last_att.get((p, last_gid.get(tm)), 0) or 0 for p, tm in zip(cur.player_id, cur.team)]
-    cur["mult_rec"], cur["mult_rush"], cur["nota_bajas"] = 1.0, 1.0, ""
-    active = cur.p_play >= HIDE_BELOW
-    for team, grp in cur.groupby("team"):
-        miss = 1 - grp.p_play
-        for vol, col, pos in [("ewm_targets", "mult_rec", ["WR", "TE", "RB"]), ("ewm_carries", "mult_rush", ["RB"])]:
-            gg = grp[grp.pos.isin(pos)]
-            v = gg[vol].fillna(0)
-            missing = float((v * (1 - gg.p_play) * gg.en_ultimo).sum())
-            act = float((v * gg.p_play)[gg.p_play >= HIDE_BELOW].sum())
-            if missing > 0.5 and act > 0:
-                cur.loc[gg.index[gg.p_play >= HIDE_BELOW], col] *= min(1 + REDIST * missing / act, 1.6)
-        # QB: el titular esperado es el que mas pases intento en el ultimo partido y juega.
-        # Si es un suplente con poco historial, hereda el volumen de pase del QB con mas
-        # volumen del equipo (x0.88: los suplentes rinden menos) y los receptores bajan 7%.
-        qbs = grp[grp.pos == "QB"].sort_values(["att_last", "ewm_attempts"], ascending=False)
-        avail = qbs[qbs.p_play >= HIDE_BELOW]
-        if len(avail):
-            qi = avail.index[0]
-            src = qbs.sort_values("ewm_attempts", ascending=False).iloc[0]
-            if (cur.at[qi, "ewm_attempts"] or 0) < 20 and src.name != qi and (src.ewm_attempts or 0) >= 20:
-                for c in ["ewm_attempts", "ewm_completions", "ewm_passing_yards", "ewm_passing_tds"]:
-                    cur.at[qi, c] = 0.88 * src[c]
-                cur.at[qi, "n_eff"] = max(cur.at[qi, "n_eff"], 3.0)
-                cur.at[qi, "n_prev"] = max(cur.at[qi, "n_prev"], 3)
-                cur.at[qi, "nota_bajas"] = f"suplente de {src.player_display_name}"
-                cur.loc[grp.index[grp.pos.isin(["WR", "TE", "RB"])], "mult_rec"] *= 0.93
-        if len(qbs) and qbs.iloc[0].p_play < HIDE_BELOW and qbs.iloc[0].en_ultimo and len(avail) and \
-                cur.at[avail.index[0], "nota_bajas"] == "":
-            cur.loc[grp.index[grp.pos.isin(["WR", "TE", "RB"])], "mult_rec"] *= 0.93
-            cur.at[avail.index[0], "nota_bajas"] = f"titular {qbs.iloc[0].player_display_name} fuera"
+    # ---- 4. titulares sin historial
+    cur["nota_bajas"] = ""
+    cur = inherit_team_volume(cur, hist)
     cur = cur[cur.p_play >= HIDE_BELOW]
-    # QB: dejar solo al titular esperado de cada equipo
-    qb = cur[cur.pos == "QB"].sort_values(["att_last", "ewm_attempts"], ascending=False)
-    cur.loc[qb.index, "prev_team"] = qb.team
-    cur = cur.drop(qb.index.difference(qb.groupby("team").head(1).index))
 
     rows = []
     for mk, m in models.items():
@@ -237,20 +283,12 @@ def props_projections(pg, g, target, weather: pd.DataFrame | None, injuries: pd.
         if e.empty:
             continue
         e["market"] = mk
-        raw = np.asarray(m.mean(e), float)
-        saved = dict(m.coef)
-        for k in m.coef:
-            if k.startswith("clima_"):
-                m.coef[k] = 0.0
-        nowx = np.asarray(m.mean(e), float)
-        m.coef = saved
-        mult = (e.mult_rec if mk in REC_MKTS else e.mult_rush if mk == "rushing_yards"
-                else (e.mult_rec + e.mult_rush) / 2 if mk in ("rush_rec_yards", "anytime_td") else 1.0)
-        e["proj"] = raw * mult
-        e["proj_sin_clima"] = nowx * mult
-        base = np.asarray(m.base(e), float)
-        e["f_bajas"] = np.asarray(mult, float) * np.ones(len(e)) - 1
-        e["f_clima"] = raw / nowx - 1
+        e["proj"] = m.mean(e)
+        f_clima = m.factor(e, "clima_")
+        e["proj_sin_clima"] = e.proj / f_clima
+        e["f_clima"] = f_clima - 1
+        e["f_bajas"] = m.factor(e, "bajas_") - 1
+        base = m.base(e) * m.factor(e, "nivel_") * np.exp(m.coef["const"])
         rows.append(e.assign(_base=base))
     proj = pd.concat(rows, ignore_index=True)
 
@@ -267,7 +305,7 @@ def props_projections(pg, g, target, weather: pd.DataFrame | None, injuries: pd.
     proj["ult3"] = [l3.get(mk, pd.Series(dtype=float)).get(pid, np.nan) for mk, pid in zip(proj.market, proj.player_id)]
     proj["f_tend"] = proj._base / proj.prom12.where(proj.prom12 > 0) - 1
     # un suplente que hereda volumen no tiene "tendencia": su promedio es de relevista
-    proj.loc[proj.nota_bajas.fillna("").str.startswith("suplente"), "f_tend"] = np.nan
+    proj.loc[proj.nota_bajas.fillna("").ne(""), "f_tend"] = np.nan
     q = []
     for mk, mu in zip(proj.market, proj.proj):
         q.append(models[mk].quantiles(mu))

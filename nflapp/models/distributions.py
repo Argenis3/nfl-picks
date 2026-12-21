@@ -46,22 +46,48 @@ class KeyNumberDist:
         p = q * self.weights
         return p / p.sum()
 
-    def pmf(self, mu: float) -> np.ndarray:
-        """Reponderar desplaza el centro (el 3 pesa mas que el 7, p.ej.). Buscamos el
-        centro latente c tal que P(X > mu) = P(X < mu): es decir, `mu` es la linea
-        JUSTA (50/50 sin contar push), que es exactamente lo que significa una linea
-        de apuestas. Asi el reponderado solo cambia la FORMA alrededor de la linea:
-        cuanta masa cae en el 3, el 7, etc. -> valor de comprar medio punto."""
+    def _center(self, mu: float) -> float:
+        """Centro latente c tal que P(X > mu) = P(X < mu)."""
         k = self.support
 
         def f(c):
             p = self._raw(c)
             return float(p[k > mu].sum() - p[k < mu].sum())
         try:
-            c = brentq(f, mu - 8, mu + 8, xtol=1e-4)
+            return brentq(f, mu - 8, mu + 8, xtol=1e-4)
         except ValueError:
-            c = mu
+            return mu
+
+    def pmf(self, mu: float) -> np.ndarray:
+        """Reponderar desplaza el centro (el 3 pesa mas que el 7, p.ej.). Buscamos el
+        centro latente c tal que P(X > mu) = P(X < mu): es decir, `mu` es la linea
+        JUSTA (50/50 sin contar push), que es exactamente lo que significa una linea
+        de apuestas. Asi el reponderado solo cambia la FORMA alrededor de la linea:
+        cuanta masa cae en el 3, el 7, etc. -> valor de comprar medio punto.
+
+        La condicion solo distingue medios puntos (entre 43 y 43.5 no hay ningun
+        marcador posible), asi que para un mu intermedio interpolamos c. Sin eso, un
+        ajuste de -0.4 pts contaba como 0 y uno de -0.6 como un punto entero."""
+        lo = np.floor(2 * mu) / 2
+        frac = 2 * (mu - lo)
+        c = self._center(lo)
+        if frac > 1e-9:
+            c += frac * (self._center(lo + 0.5) - c)
         return self._raw(c)
+
+    def implied_mu(self, line: float, p_over: float) -> float:
+        """Linea justa que implica el mercado cuando las cuotas no son parejas.
+
+        -3 a -130 / +110 no es una linea de -3: la casa piensa en algo cercano a
+        -3.4 y lo cobra en la cuota. p_over es la prob. sin vig del lado over/local
+        (condicionada a que no haya push). Buscamos el mu que la reproduce."""
+        def f(mu):
+            win, _, loss = self.p_over(mu, line)
+            return win / (win + loss) - p_over
+        try:
+            return float(brentq(f, line - 6, line + 6, xtol=1e-3))
+        except ValueError:
+            return line
 
     # Probabilidades de apuesta ------------------------------------------------
     def p_over(self, mu: float, line: float) -> tuple[float, float, float]:
