@@ -90,10 +90,21 @@ def game_picks(g, tg, target, weather: pd.DataFrame | None, bt: pd.DataFrame, no
     t = target.copy()
     if weather is not None and len(weather):
         t = resolve_roof(t.drop(columns=[c for c in WX_COLS if c in t]), weather)
-    pred = gm.predict(t)
+    out, meta = price_games(gm.predict(t), bt, now)
+    return out, gm, {"model": gm.info(), **meta}
+
+
+def price_games(pred: pd.DataFrame, bt: pd.DataFrame, now) -> tuple[pd.DataFrame, dict]:
+    """De la prediccion del modelo a probabilidades y EV por mercado.
+
+    Va aparte de game_picks porque el historial (history.py) la usa con las
+    predicciones ya guardadas del backtest: asi un pick de la semana 5 se calcula
+    con las mismas formulas que uno de esta semana, y solo con partidos previos a `now`.
+    """
     # ajustadores de mercado entrenados con todo el backtest
     hist = bt.dropna(subset=["spread_line", "total_line"])
     hist = hist[hist.kickoff_utc < now]
+    pred = pred.copy()
     wxh = weather_matrix(hist)
     adj_t = MarketAdjuster.fit(hist.model_total, hist.total_line, hist.game_total, wxh)
     adj_s = MarketAdjuster.fit(hist.model_margin, hist.spread_line, hist.home_margin, wxh, use_weather=False)
@@ -140,9 +151,9 @@ def game_picks(g, tg, target, weather: pd.DataFrame | None, bt: pd.DataFrame, no
         d["p_home_win"] = ph
         rows.append(d)
     out = pred.merge(pd.DataFrame(rows), on="game_id")
-    meta = {"model": gm.info(), "market_total": adj_t.explain(), "market_spread": adj_s.explain(),
+    meta = {"market_total": adj_t.explain(), "market_spread": adj_s.explain(),
             "dist_margin": dm, "dist_total": dt, "sigma_ml": sigma_ml}
-    return out, gm, meta
+    return out, meta
 
 
 # ---------------------------------------------------------------------- props

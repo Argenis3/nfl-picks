@@ -78,6 +78,17 @@ def run(seasons=(2022, 2023, 2024, 2025, 2026)):
     return r
 
 
+def refresh_season(season: int) -> pd.DataFrame:
+    """Rehace solo una temporada (~10 s) y conserva las demas. Lo usa la actualizacion
+    semanal para que el historial de props no se quede en la ultima corrida completa."""
+    path = RESULTS / "backtest" / "props_predictions.parquet"
+    new = run(seasons=(season,))
+    if path.exists():
+        old = pd.read_parquet(path)
+        new = pd.concat([old[old.season != season], new], ignore_index=True)
+    return new
+
+
 def score(r: pd.DataFrame) -> pd.DataFrame:
     def ll(p, y):
         p = np.clip(p, 1e-4, 1 - 1e-4)

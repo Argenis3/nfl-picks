@@ -118,27 +118,27 @@ MARKET_ES = {"passing_yards": "Yardas de pase", "completions": "Pases completos"
 # nativos de Streamlit no permiten este layout compacto.
 CSS = """
 <style>
-.pk-card{background:#0f1623;border:1px solid #2a3344;border-radius:12px;padding:14px 16px;margin:6px 0 14px 0;
- color:#e6e9ef;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
-.pk-top{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:#aab3c2}
-.pk-tags span{margin-left:6px;padding:2px 8px;border-radius:10px;font-size:12px;background:#1e2633;border:1px solid #2a3344}
-.pk-tag-warn{color:#f5b041} .pk-tag-done{color:#aab3c2}
+.pk-card{background:#1b1d21;border:1px solid #30343b;border-radius:12px;padding:14px 16px;margin:6px 0 14px 0;
+ color:#f2f3f5;font-family:inherit}
+.pk-top{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:#a3a9b3}
+.pk-tags span{margin-left:6px;padding:2px 8px;border-radius:10px;font-size:12px;background:#23262b;border:1px solid #30343b}
+.pk-tag-warn{color:#f5b041} .pk-tag-done{color:#a3a9b3}
 .pk-game{font-weight:700;font-size:16px;margin:6px 0 8px 0}
 .pk-row{margin:8px 0}
 .pk-head{display:flex;justify-content:space-between;align-items:baseline}
-.pk-pick{font-size:18px;font-weight:700} .pk-pick small{font-size:12px;color:#aab3c2;font-weight:400;margin-left:4px}
+.pk-pick{font-size:18px;font-weight:700} .pk-pick small{font-size:12px;color:#a3a9b3;font-weight:400;margin-left:4px}
 .pk-pct{font-size:20px;font-weight:700}
 .pk-conf{font-size:11px;padding:2px 7px;border-radius:8px;margin-left:6px;vertical-align:middle}
-.pk-alta{background:#12352a;color:#4ade80} .pk-media{background:#3a3012;color:#facc15} .pk-baja{background:#2b2f37;color:#aab3c2}
-.pk-bar{height:9px;background:#1e2633;border-radius:6px;overflow:hidden;margin-top:5px}
-.pk-bar div{height:100%;background:#5b8def;border-radius:6px}
-.pk-sub{font-size:12px;color:#8b95a7;margin-top:3px}
+.pk-alta{background:#f2f3f5;color:#16181b;font-weight:700} .pk-media{border:1px solid #6b727d} .pk-baja{background:#23262b;color:#a3a9b3}
+.pk-bar{height:6px;background:#3a3f47;border-radius:6px;overflow:hidden;margin-top:5px}
+.pk-bar div{height:100%;background:#c9ced6;border-radius:6px}
+.pk-sub{font-size:12px;color:#a3a9b3;margin-top:3px}
 .pk-sug{font-size:13px;color:#c9d1dd;margin-top:10px} .pk-sug b{color:#fff}
 .pk-alert{font-size:13px;color:#f5b041;margin-top:4px}
 .pk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
-.pk-mini{background:#0f1623;border:1px solid #2a3344;border-radius:10px;padding:10px 12px;color:#e6e9ef;
- font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
-.pk-mini .pk-name{font-weight:700;font-size:14px} .pk-mini .pk-mk{font-size:12px;color:#aab3c2}
+.pk-mini{background:#1b1d21;border:1px solid #30343b;border-radius:10px;padding:10px 12px;color:#f2f3f5;
+ font-family:inherit}
+.pk-mini .pk-name{font-weight:700;font-size:14px} .pk-mini .pk-mk{font-size:12px;color:#a3a9b3}
 .pk-line{display:flex;justify-content:space-between;font-size:13px;margin-top:6px}
 @media (max-width:640px){
  .pk-card{padding:12px 12px;border-radius:10px}
@@ -189,7 +189,8 @@ def best_market(r: dict, min_ev: float):
     return (ev, label, d) if ev >= min_ev else None
 
 
-def game_card(r: dict, when: str, started: bool, alerts: list[str], min_ev: float) -> str:
+def game_card(r: dict, started: bool, alerts: list[str], min_ev: float) -> str:
+    """Los tres picks del partido. Equipos y hora van aparte, en la cabecera (home_ui.matchup)."""
     home, away = r["home_team"], r["away_team"]
     tags = []
     if started:
@@ -217,8 +218,8 @@ def game_card(r: dict, when: str, started: bool, alerts: list[str], min_ev: floa
     sug = (f'Mercado sugerido: <b>{bm[1]}</b> @ {bm[2]:.2f} · EV {100 * bm[0]:+.1f}%' if bm
            else "Mercado sugerido: <b>ninguno</b> · sin ventaja frente a las cuotas")
     al = "".join(f'<div class="pk-alert">! {a}</div>' for a in alerts)
-    return (f'<div class="pk-card"><div class="pk-top"><span>{when}</span><span class="pk-tags">{"".join(tags)}</span></div>'
-            f'<div class="pk-game">{away} @ {home}</div>{"".join(rows)}<div class="pk-sug">{sug}</div>{al}</div>')
+    return (f'<div class="pk-card"><div class="pk-top"><span>Picks del modelo</span><span class="pk-tags">{"".join(tags)}</span></div>'
+            f'{"".join(rows)}<div class="pk-sug">{sug}</div>{al}</div>')
 
 
 # Escalones tipicos de lineas alternativas por mercado
