@@ -1,10 +1,16 @@
-# Tema oscuro para que la app combine con las tarjetas (que ya eran oscuras).
+# Tema oscuro neutro: el color lo ponen los equipos y el resultado de cada pick.
 [theme]
 base = "dark"
-primaryColor = "#5b8def"
-backgroundColor = "#0b111b"
-secondaryBackgroundColor = "#151d2b"
-textColor = "#e6e9ef"
+primaryColor = "#4cc38a"
+backgroundColor = "#111214"
+secondaryBackgroundColor = "#1b1d21"
+textColor = "#f2f3f5"
+borderColor = "#30343b"
+baseRadius = "10px"
+
+[server]
+# Sirve static/logos desde la propia app.
+enableStaticServing = true
 
 [client]
 # Quita el boton "Deploy" y el menu de desarrollador de la barra de arriba.

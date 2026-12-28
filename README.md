@@ -10,21 +10,36 @@ modelo de props distribucional.
 
 1. Doble clic en `INSTALAR.bat` (crea `.venv` e instala dependencias).
 2. Doble clic en `ABRIR_APP.bat`. Se abre en el navegador.
-3. Cada semana: pestaña **Actualizar datos** (o `ACTUALIZAR.bat`).
+3. Cada semana: **Más > Datos** (o `ACTUALIZAR.bat`).
 
 El ZIP trae los datos ya procesados y el backtest hecho, así que la app abre sin
 descargar nada. Cada actualización baja solo la temporada en curso (~20 MB): las temporadas
 pasadas vienen resumidas en `data/cache`. Para precios en vivo pega tu clave de The Odds API en la
-barra lateral (o define `ODDS_API_KEY`); sin clave, la app usa las líneas de
+ventana de Ajustes (o define `ODDS_API_KEY`); sin clave, la app usa las líneas de
 consenso de nflverse.
 
 Línea de comandos: `python -m nflapp.cli update | backtest | week`.
 Pruebas: `python -m pytest tests`.
 
+## Cómo está organizada
+
+* **Inicio**: la jornada en tarjetas (logos, hora y el pick más probable). Toca una para ver el
+  partido completo: picks, clima, alertas, cómo han salido los picks parecidos y los props.
+* **Historial**: aciertos y fallos por nivel de probabilidad (Alta 65%+, Media 55-65%, Baja menos
+  de 55%), con filtros por temporada, mercado y resultado, para partidos y props.
+* **Props** y **Más** (tabla completa, clima, modelo y datos). Los ajustes están arriba a la derecha.
+
+### De dónde sale el historial (`nflapp/history.py`)
+
+`python -m nflapp.cli update` (lo que corre la Action) guarda en `results/history/` los picks de
+los próximos 7 días **antes** de que se jueguen, con la línea y el pronóstico de ese momento. Un pick
+de un partido que ya empezó no se vuelve a escribir. Para los partidos anteriores a ese registro se
+usan picks reconstruidos con el backtest walk-forward, y la app dice cuántos hay de cada tipo.
+
 ## Usarla desde el celular
 
 La app detecta el celular por el navegador y cambia sola a la **vista móvil**: la
-jornada queda arriba, el resto de los ajustes en un desplegable, los props salen como
+jornada queda arriba, los ajustes en un botón, los props salen como
 tarjetas (un mercado a la vez) y las tablas muestran solo las columnas que caben. En
 cualquier momento puedes cambiar de vista con el interruptor *Vista móvil* en Ajustes,
 o forzarla con `?vista=movil` / `?vista=pc` al final de la URL.
@@ -32,7 +47,7 @@ o forzarla con `?vista=movil` / `?vista=pc` al final de la URL.
 Para abrirla en el celular con la app corriendo en tu PC:
 
 1. Abre la app en la PC con `ABRIR_APP.bat`.
-2. En la barra lateral, despliega **Abrir en el celular** y escanea el QR (o escribe la
+2. En la ventana de Ajustes, busca **Abrir en el celular** y escanea el QR (o escribe la
    dirección `http://192.168.x.x:8501` que aparece ahí).
 3. El celular tiene que estar en el mismo Wi-Fi. La primera vez Windows pregunta si
    permites Python en la red: acepta para redes privadas. Si ya lo negaste, ve a
@@ -53,20 +68,20 @@ La clave de The Odds API va en *Settings > Secrets* de la app como
 Los datos se actualizan solos con GitHub Actions (`.github/workflows/actualizar-datos.yml`):
 martes, jueves y sábado. Para forzarlo: pestaña Actions > Actualizar datos > Run workflow.
 Cada actualización hace un commit con los datos nuevos y Streamlit reinicia la app.
-El botón de la pestaña Datos también funciona en la nube, pero lo que baje se pierde
+El botón de Más > Datos también funciona en la nube, pero lo que baje se pierde
 cuando la app se reinicia; la tarea automática es la que deja los datos guardados.
 
 ## Cómo leer la app
 
-La pestaña **Partidos** es la principal. Arriba hay un resumen con todos los picks de
-la semana ordenados por ventaja. Debajo viene una tarjeta por partido con:
+En **Inicio**, cada tarjeta trae el pick más probable del partido y su nivel. Al abrirla ves:
 
-- el clima en una frase, con alerta amarilla si hay viento fuerte, balón mojado o frío extremo;
-- tres veredictos (spread, total y ganador), cada uno con el pick o "Sin ventaja",
-  cuántas veces gana, el EV y la confianza (baja 2-5%, media 5-9%, alta 9%+);
-- un desplegable con las proyecciones de props de los jugadores clave de ese partido.
+- los tres picks (ganador, spread y total) con su probabilidad y el mercado sugerido, si alguno
+  supera el EV mínimo de Ajustes;
+- alertas de QB, viento, lluvia y nieve, y el clima en una frase;
+- los picks parecidos de la temporada: cuántos acertaron en ese mercado y nivel;
+- las proyecciones de props de los jugadores clave.
 
-Las tablas con todos los números siguen en **Tabla completa** y **Props (detalle)**.
+Las tablas con todos los números siguen en **Más > Tabla** y en **Props**.
 
 ## Disponibilidad de jugadores y props
 
@@ -171,7 +186,7 @@ horarias no se tratan como independientes (son el mismo frente).
 **Spread.** El modelo de ratings no le gana a la línea de cierre (MAE 10.1 contra
 9.8 del mercado). El peso óptimo del modelo sobre el mercado es λ ≈ 0–0.1. Lo digo
 directo: con datos públicos no hay ventaja sistemática en spreads. Ahí el valor
-está en comparar precios entre casas (pestaña Jornada con clave de Odds API) y en
+está en comparar precios entre casas (Más > Tabla con clave de Odds API) y en
 los números clave.
 
 **Totales con clima.** El mercado sí baja el total con viento y lluvia, pero se

@@ -23,26 +23,26 @@ MKT_SHORT = {"passing_yards": "Yardas de pase", "completions": "Pases completos"
 
 CSS = """
 <style>
-.pt-h{font-size:13px;color:#aab3c2;font-weight:600;padding:4px 0}
+.pt-h{font-size:13px;color:#a3a9b3;font-weight:600;padding:4px 0}
 .pt-c{font-size:14px;padding:6px 0;line-height:1.25}
-.pt-name{font-weight:700} .pt-name small{color:#8b95a7;font-weight:400;margin-left:4px}
+.pt-name{font-weight:700} .pt-name small{color:#a3a9b3;font-weight:400;margin-left:4px}
 .pt-proj{font-weight:700}
-.pt-lean{display:inline-block;padding:2px 9px;border-radius:9px;font-size:12px;background:#1e2633}
-.pt-over{color:#4ade80} .pt-under{color:#f59e0b} .pt-neutral{color:#aab3c2}
-.pt-chip{display:inline-block;padding:2px 8px;margin:2px 4px 2px 0;border-radius:9px;font-size:12px;background:#1e2633}
+.pt-lean{display:inline-block;padding:2px 9px;border-radius:9px;font-size:12px;background:#23262b}
+.pt-over{color:#4ade80} .pt-under{color:#f59e0b} .pt-neutral{color:#a3a9b3}
+.pt-chip{display:inline-block;padding:2px 8px;margin:2px 4px 2px 0;border-radius:9px;font-size:12px;background:#23262b}
 .pt-neg{color:#f59e0b} .pt-pos{color:#4ade80} .pt-play{color:#facc15}
-.pm-card{background:#0f1623;border:1px solid #2a3344;border-radius:12px;padding:10px 12px;margin:8px 0 4px 0;color:#e6e9ef}
+.pm-card{background:#1b1d21;border:1px solid #30343b;border-radius:12px;padding:10px 12px;margin:8px 0 4px 0;color:#f2f3f5}
 .pm-top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
-.pm-name{font-weight:700;font-size:15px;line-height:1.2} .pm-name small{color:#8b95a7;font-weight:400;margin-left:4px}
-.pm-mk{font-size:12px;color:#aab3c2;margin-top:2px}
+.pm-name{font-weight:700;font-size:15px;line-height:1.2} .pm-name small{color:#a3a9b3;font-weight:400;margin-left:4px}
+.pm-mk{font-size:12px;color:#a3a9b3;margin-top:2px}
 .pm-proj{font-size:22px;font-weight:700;text-align:right;line-height:1.1}
-.pm-proj small{display:block;font-size:11px;color:#8b95a7;font-weight:400}
+.pm-proj small{display:block;font-size:11px;color:#a3a9b3;font-weight:400}
 .pm-nums{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:8px 0 6px 0;text-align:center}
-.pm-nums div{background:#151d2b;border-radius:8px;padding:4px 2px;font-size:14px;font-weight:600}
-.pm-nums small{display:block;font-size:10px;color:#8b95a7;font-weight:400}
+.pm-nums div{background:#23262b;border-radius:8px;padding:4px 2px;font-size:14px;font-weight:600}
+.pm-nums small{display:block;font-size:10px;color:#a3a9b3;font-weight:400}
 .pm-metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:6px 0 10px 0;text-align:center}
-.pm-metrics div{background:#151d2b;border-radius:8px;padding:6px 2px;font-size:18px;font-weight:700}
-.pm-metrics small{display:block;font-size:11px;color:#8b95a7;font-weight:400}
+.pm-metrics div{background:#23262b;border-radius:8px;padding:6px 2px;font-size:18px;font-weight:700}
+.pm-metrics small{display:block;font-size:11px;color:#a3a9b3;font-weight:400}
 @media (max-width:480px){.pm-metrics{grid-template-columns:repeat(2,1fr)}}
 </style>
 """

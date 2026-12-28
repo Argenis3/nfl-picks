@@ -41,6 +41,13 @@ def run_backtests(log=print, props=True):
         r.to_parquet(out / "props_predictions.parquet", index=False)
         props_backtest.score(r).to_csv(out / "props_scores.csv", index=False)
         log("props ok")
+    else:
+        from . import props_backtest
+        log("props de la temporada actual (~10 s)...")
+        props_backtest.refresh_season(int(g.season.max())).to_parquet(out / "props_predictions.parquet", index=False)
+    from . import history
+    log("historial de picks...")
+    history.build_reconstructed(g, pred)
 
 
 def update(full=False, log=print):
@@ -48,8 +55,14 @@ def update(full=False, log=print):
     from .data.build import build
     download_all(only_current=not full, log=log)
     build(log=log)
-    # el backtest de props no cambia de una semana a otra: solo en actualizacion completa
+    # el backtest completo de props solo hace falta en la actualizacion completa;
+    # en la semanal se rehace nada mas la temporada actual
     run_backtests(log=log, props=full)
+    from . import history
+    try:
+        history.save_upcoming(log=log)
+    except Exception as e:  # guardar picks no debe impedir que se publiquen los datos
+        log(f"AVISO: no se guardaron los picks de la semana: {type(e).__name__}: {e}")
 
 
 def week(use_weather=True):
