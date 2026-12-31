@@ -9,14 +9,14 @@
     "season_regress": 0.0
   },
   "partidos": 2467,
-  "mae_margen_modelo": 10.072071077419785,
+  "mae_margen_modelo": 10.072072576149948,
   "mae_margen_mercado": 9.770571544385893,
-  "mae_total_modelo": 10.557076265658429,
+  "mae_total_modelo": 10.557078046166968,
   "mae_total_mercado": 10.416497770571544,
-  "lambda_spread": 0.004954300853145286,
-  "lambda_total": 0.08254526061464099,
-  "sigma_margen": 12.671008500370515,
-  "sigma_total": 13.18466880075633,
+  "lambda_spread": 0.004954132662410937,
+  "lambda_total": 0.08254432820396877,
+  "sigma_margen": 12.671008500347334,
+  "sigma_total": 13.184668804061154,
   "totales_clima_walk_forward": [
     {
       "umbral": 0.5,
